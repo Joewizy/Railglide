@@ -22,8 +22,8 @@ import type { BuyerDetails } from "@railglide/shared/kyc";
 export const PAYCREST_BASE_URL = "https://api.paycrest.io";
 
 /** Fiat currencies Paycrest supports for payout and on-ramp. */
-// Paycrest dropped GHS, XOF, ZMW and ZAR (Oct 2026) — those now go through
-// ChainRails. Check GET https://api.paycrest.io/v1/currencies when in doubt.
+// Paycrest dropped GHS, XOF, ZMW and ZAR (Oct 2026).
+// Check GET https://api.paycrest.io/v1/currencies when in doubt.
 export const PAYCREST_FIAT = ["NGN", "KES", "UGX", "TZS"] as const;
 
 export type PaycrestFiat = (typeof PAYCREST_FIAT)[number];

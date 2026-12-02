@@ -1,11 +1,10 @@
 /**
  * Rail hooks — single import surface for the React layer.
  *
- *   import { useCctp, useChainrails, usePaycrest } from "@/hooks";
+ *   import { useCctp, usePaycrest } from "@/hooks";
  *
  * Each hook wraps one rail (see src/rails/* for the pure modules and
- * src/app/api/* for the server routes). CCTP is fully wired; Chainrails
- * returns live quotes; Paycrest is a Phase 1 scaffold.
+ * src/app/api/* for the server routes).
  */
 
 export { useCctp } from "./useCctp";
@@ -15,14 +14,6 @@ export type {
   CctpResult,
   UseCctpReturn,
 } from "./useCctp";
-
-export { useChainrails } from "./useChainrails";
-export type {
-  ChainrailsQuoteParams,
-  ChainrailsQuote,
-  ChainrailsStatus,
-  UseChainrailsReturn,
-} from "./useChainrails";
 
 export { usePaycrest } from "./usePaycrest";
 export type { PaycrestStatus, UsePaycrestReturn } from "./usePaycrest";

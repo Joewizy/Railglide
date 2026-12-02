@@ -5,19 +5,17 @@
  * returns the best rail plus the runners-up, so the API layer and the
  * UI share one source of truth for routing.
  *
- * The four rails (see ARCHITECTURE.md §"The four rails"):
- *   cctp       — Circle's native USDC burn/mint. Cheapest for USDC↔USDC.
- *   chainrails — best-across-bridges aggregator for crypto↔crypto.
- *   relay      — widest-coverage fallback (other tokens, Solana, swaps).
- *   paycrest   — fiat off-ramp (crypto → bank / mobile money).
+ * The three rails:
+ *   cctp     — Circle's native USDC burn/mint. Cheapest for USDC↔USDC.
+ *   relay    — everything else crypto↔crypto (other tokens, Solana, swaps).
+ *   paycrest — cash in and out (bank / mobile money).
  */
 
 import { isCctpSupported } from "./cctp";
-import { isChainrailsSupported } from "./chainrails";
 import { isPaycrestFiat, paycrestNetworkSlug } from "./paycrest";
 import type { ChainId, TokenSymbol } from "@/config/network";
 
-export type RailName = "cctp" | "chainrails" | "relay" | "paycrest";
+export type RailName = "cctp" | "relay" | "paycrest";
 
 export type RouteAction = "bridge" | "swap" | "offramp" | "onramp";
 
@@ -55,13 +53,10 @@ export class NoRailError extends Error {
 /**
  * Picks the rail for a transfer. Throws NoRailError when nothing fits.
  *
- * Order of preference for crypto→crypto:
- *   1. CCTP       — only for USDC→USDC across CCTP chains (cheapest).
- *   2. Chainrails — when both chains are on its aggregator.
- *   3. Relay      — everything else (widest coverage).
+ * Crypto→crypto: CCTP for USDC→USDC across CCTP chains, Relay for the rest.
  */
 export function selectRail(req: RouteRequest): RailDecision {
-  // --- 1. fiat off-ramp -> Paycrest --------------------------------------
+  // --- 1. cash out -> Paycrest -------------------------------------------
   if (req.action === "offramp") {
     const fiat = req.fiatCurrency;
     if (!fiat || !isPaycrestFiat(fiat)) {
@@ -77,35 +72,16 @@ export function selectRail(req: RouteRequest): RailDecision {
     };
   }
 
-  // --- 2. fiat on-ramp -> Paycrest #1, Chainrails for the rest -----------
+  // --- 2. cash in -> Paycrest --------------------------------------------
   if (req.action === "onramp") {
-    // Paycrest is our primary on-ramp: whenever it serves the destination
-    // chain, prefer it. Chainrails is the fallback only for chains Paycrest
-    // can't reach (Optimism, Avalanche, Solana, Starknet, Monad, HyperEVM,
-    // Lisk, Tron) — where it selects a provider and bridges as needed.
-    const paycrestChain = !!req.toChain && !!paycrestNetworkSlug(req.toChain);
-    if (paycrestChain) {
-      return {
-        rail: "paycrest",
-        reason: "Fiat on-ramp to a Paycrest-supported chain.",
-        alternatives:
-          req.toChain && isChainrailsSupported(req.toChain)
-            ? ["chainrails"]
-            : [],
-      };
-    }
-    if (req.toChain && isChainrailsSupported(req.toChain)) {
-      return {
-        rail: "chainrails",
-        reason:
-          "Chainrails serves on-ramp destinations Paycrest doesn't support.",
-        alternatives: [],
-      };
+    if (!req.toChain || !paycrestNetworkSlug(req.toChain)) {
+      throw new NoRailError(
+        "Buying with cash is available only on supported destination chains."
+      );
     }
     return {
       rail: "paycrest",
-      reason:
-        "Fiat on-ramp is available only for supported destination chains.",
+      reason: "Fiat on-ramp to a Paycrest-supported chain.",
       alternatives: [],
     };
   }
@@ -120,55 +96,36 @@ export function selectRail(req: RouteRequest): RailDecision {
     );
   }
 
-  // 3a. Same-chain swap — cross-chain rails don't apply.
+  // 3a. Same-chain swap — CCTP is cross-chain only.
   if (fromChain === toChain) {
     return {
       rail: "relay",
-      reason:
-        "Same-chain swap — handled by Relay; CCTP and Chainrails are " +
-        "cross-chain only.",
+      reason: "Same-chain swap — handled by Relay.",
       alternatives: [],
     };
   }
 
+  // 3b. USDC -> USDC across CCTP chains — native burn/mint, cheapest.
   const cctpFits =
     fromToken === "USDC" &&
     toToken === "USDC" &&
     isCctpSupported(fromChain) &&
     isCctpSupported(toChain);
 
-  const chainrailsFits =
-    isChainrailsSupported(fromChain) && isChainrailsSupported(toChain);
-
-  // 3b. USDC -> USDC across CCTP chains — native burn/mint, cheapest.
   if (cctpFits) {
-    const alternatives: RailName[] = [];
-    if (chainrailsFits) alternatives.push("chainrails");
-    alternatives.push("relay");
     return {
       rail: "cctp",
       reason:
         "USDC→USDC across CCTP-supported chains — Circle's native " +
         "burn/mint avoids bridge-liquidity fees.",
-      alternatives,
-    };
-  }
-
-  // 3c. Both chains on Chainrails — let its aggregator pick the bridge.
-  if (chainrailsFits) {
-    return {
-      rail: "chainrails",
-      reason: "Chainrails' best-across-bridges aggregator covers this route.",
       alternatives: ["relay"],
     };
   }
 
-  // 3d. Fallback — Relay has the widest coverage (Solana, Starknet, …).
+  // 3c. Everything else — Relay has the widest coverage.
   return {
     rail: "relay",
-    reason:
-      "Falling back to Relay — the widest-coverage rail for routes CCTP " +
-      "and Chainrails don't both support.",
+    reason: "Relay covers this route.",
     alternatives: [],
   };
 }

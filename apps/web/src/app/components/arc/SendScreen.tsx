@@ -39,8 +39,6 @@ import {
   type PaycrestToken,
   paycrestAmountDue,
 } from "@/rails/paycrest";
-import { ChainrailsStatus } from "./flows/ChainrailsStatus";
-import { type RampAddressKind } from "@/rails/chainrails";
 import {
   currencyLabel,
   formatCountdown,
@@ -72,7 +70,7 @@ const MODAL_OVERLAY: React.CSSProperties = {
 };
 
 /* ───────── types ───────── */
-export type RailKey = "cctp" | "chainrails" | "relay" | "paycrest";
+export type RailKey = "cctp" | "relay" | "paycrest";
 
 /** Bank / mobile-money payout details, collected in Review for off-ramps. */
 export type PayoutDetails = {
@@ -103,24 +101,6 @@ export type QuoteExec = {
   refundAddress?: string | null;
   /** Paycrest on-ramp: buyer's date of birth + NIN or ID (filled in Review). */
   buyer?: BuyerDetails | null;
-  /** Chainrails on-ramp quote selected before order creation. */
-  chainrailsRamp?: {
-    provider: string;
-    countryCode: string;
-    cryptoAmount: number;
-    paymentChannelId?: string;
-    /** Provider-specific information, e.g. FONBNK phone/bank fields. */
-    fields?: Record<string, string>;
-    /** ChainRails chain enum (e.g. "TRON_MAINNET") — the delivery chain. */
-    destinationChain: string;
-    /** Display name for the delivery chain (e.g. "Tron"). */
-    destinationLabel: string;
-    /** Address format of the delivery chain, so Review can validate it. */
-    addressKind: RampAddressKind;
-    /** Buyer's email — a TOP-LEVEL KYC field the order needs (PAYCREST 400s
-     *  without it). Collected on the Buy panel, sent when creating the order. */
-    userEmail?: string;
-  } | null;
 };
 
 export type Quote = {
@@ -137,7 +117,7 @@ export type Quote = {
   eta: string;
   rail: string[];
   kind: "fiat" | "crosschain";
-  /** Rail the router picked — "CCTP" | "Chainrails" | "Relay" | "Paycrest". */
+  /** Rail the router picked — "CCTP" | "Relay" | "Paycrest". */
   railName: string;
   /** Human-readable why-this-rail, from /api/router. */
   railReason: string;
@@ -172,7 +152,7 @@ export type IntentResponse = {
 
 /** The slice of /api/router's response this screen reads. */
 type RouterResponse = {
-  rail: "cctp" | "chainrails" | "relay" | "paycrest";
+  rail: RailKey;
   reason: string;
   alternatives: string[];
   quote: {
@@ -184,7 +164,6 @@ type RouterResponse = {
 
 const RAIL_LABEL: Record<RouterResponse["rail"], string> = {
   cctp: "CCTP",
-  chainrails: "Fiat",
   relay: "Relay",
   paycrest: "Fiat",
 };
@@ -192,7 +171,6 @@ const RAIL_LABEL: Record<RouterResponse["rail"], string> = {
 /** Rough arrival estimates per rail — refined once the rail is quoted. */
 const RAIL_ETA: Record<RouterResponse["rail"], string> = {
   cctp: "≈ 1 min",
-  chainrails: "≈ 1–3 min",
   relay: "≈ 30 s",
   paycrest: "≈ 2 min",
 };
@@ -1100,10 +1078,10 @@ export function StatusScreen({
 }: {
   intent: Intent | null;
   onDone: () => void;
-  /** Start a fresh order (→ Buy page), used by the Chainrails status screen. */
+  /** Start a fresh order (→ Buy page). */
   onStartNew?: () => void;
   /** Step back to where this screen was opened from (e.g. History) rather than
-   *  finishing/clearing the order. Used by the Chainrails status back button. */
+   *  finishing/clearing the order. */
   onBack?: () => void;
 }) {
   const exec = intent?.quote?.exec;
@@ -1145,16 +1123,10 @@ export function StatusScreen({
     relay.reset();
 
     // Fiat on-ramps need no wallet connection: they deliver to the address
-    // captured on Review. Paycrest off-ramp shows a deposit address; Chainrails
-    // opens the selected provider's hosted checkout.
-    // address the user can fund from anywhere; on-ramp pays fiat and delivers
-    // to an address entered on the form. Only the signing rails (CCTP / Relay)
-    // need a connected wallet up front.
-    const isFiatOnramp =
-      exec.action === "onramp" &&
-      (exec.rail === "paycrest" || exec.rail === "chainrails");
+    // captured on Review. Paycrest off-ramp shows a deposit address the user
+    // can fund from anywhere. Only the signing rails (CCTP / Relay) need a
+    // connected wallet up front.
     if (
-      !isFiatOnramp &&
       exec.rail !== "paycrest" &&
       (!isConnected || !address)
     ) {
@@ -1300,14 +1272,6 @@ export function StatusScreen({
       }
 
       setBootError("This action isn't supported yet.");
-      return;
-    }
-
-    // --- Chainrails hosted fiat on-ramp -----------------------------------
-    // Order creation, checkout hand-off, and status polling live in the
-    // dedicated <ChainrailsStatus> component (rendered below), which keeps the
-    // app mounted instead of redirecting away. Nothing to boot here.
-    if (exec.rail === "chainrails" && exec.action === "onramp") {
       return;
     }
 
@@ -1581,18 +1545,6 @@ export function StatusScreen({
   const isPaycrestRail = exec?.rail === "paycrest";
   const paycrestDirection =
     exec?.action === "onramp" ? ("onramp" as const) : ("offramp" as const);
-
-  // Chainrails on-ramp owns its own create → checkout → poll lifecycle.
-  if (intent && exec?.rail === "chainrails" && exec.action === "onramp") {
-    return (
-      <ChainrailsStatus
-        intent={intent}
-        onDone={onDone}
-        onStartNew={onStartNew}
-        onBack={onBack}
-      />
-    );
-  }
 
   // Resuming an order from History: wait for the fetch before rendering the
   // order screen. Otherwise we briefly flash the "getting rate" stages built

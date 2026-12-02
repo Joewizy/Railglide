@@ -7,15 +7,12 @@ import {
   NetworkBinanceSmartChain,
   NetworkCelo,
   NetworkEthereum,
-  NetworkHyperEvm,
   NetworkLisk,
-  NetworkMonad,
   NetworkOptimism,
   NetworkPolygon,
   NetworkScroll,
   NetworkSolana,
   NetworkStarknet,
-  NetworkTron,
   TokenUSDC,
   TokenUSDT,
 } from "@web3icons/react";
@@ -48,15 +45,6 @@ const CHAIN_ICONS: Partial<Record<ChainId, BrandedIcon>> = {
   celo: NetworkCelo,
   lisk: NetworkLisk,
   scroll: NetworkScroll,
-};
-
-const RAMP_ICONS: Record<string, BrandedIcon> = {
-  OPTIMISM_MAINNET: NetworkOptimism,
-  AVALANCHE_MAINNET: NetworkAvalanche,
-  SOLANA_MAINNET: NetworkSolana,
-  MONAD_MAINNET: NetworkMonad,
-  HYPEREVM_MAINNET: NetworkHyperEvm,
-  TRON_MAINNET: NetworkTron,
 };
 
 function Logo({
@@ -116,14 +104,3 @@ export function ChainLogo({
   return <Logo Icon={CHAIN_ICONS[id]} label={label ?? id} size={size} />;
 }
 
-export function RampLogo({
-  chainrailsChain,
-  label,
-  size = 20,
-}: {
-  chainrailsChain: string;
-  label: string;
-  size?: number;
-}) {
-  return <Logo Icon={RAMP_ICONS[chainrailsChain]} label={label} size={size} />;
-}

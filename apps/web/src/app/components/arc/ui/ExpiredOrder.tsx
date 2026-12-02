@@ -1,8 +1,7 @@
 "use client";
 
 /**
- * The calm "This order expired" page, shared by every provider (Paycrest and
- * ChainRails, Buy and Sell). No red, one clear next step, a short "already
+ * The calm "This order expired" page, shared by Buy and Sell. No red, one clear next step, a short "already
  * sent the money?" line, the old quote faded out, and what happened.
  *
  * Callers wrap it in FlowPage (or render it inside one) and pass the numbers.

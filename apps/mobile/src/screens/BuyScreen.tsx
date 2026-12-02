@@ -3,7 +3,6 @@
 //   2. Review — where the USDC goes, refund account, your details
 //   3. Pay — "Pay into this account", locked quote, progress, countdown
 //      (or the calm expired page)
-// Picking a ChainRails chain hands off to ChainrailsBuyFlow.
 // Mirrors the website's BuyFlow → BuyReview → PaycrestOrderScreen.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
@@ -23,11 +22,9 @@ import {
   type PaycrestFiat,
   type PaycrestToken,
 } from "@/rails/paycrest";
-import { CHAINRAILS_RAMP_DESTINATIONS, type RampDestination } from "@/rails/chainrails";
-import { ChainrailsBuyFlow } from "./ChainrailsBuyFlow";
 import { BuyerDetailsFields } from "@/components/BuyerDetailsFields";
 import { clearBuyerDetails, loadBuyerDetails, saveBuyerDetails } from "@/store/buyerDetails";
-import { ChainLogo, RampLogo, TokenLogo } from "@/components/Logo";
+import { ChainLogo, TokenLogo } from "@/components/Logo";
 import { Confetti } from "@/components/Confetti";
 import { SuccessCheck } from "@/components/SuccessCheck";
 import { clearComposeDraft, loadComposeDraft, saveComposeDraft } from "@/lib/composeDraft";
@@ -94,9 +91,6 @@ export function BuyScreen() {
 
   const chains = useMemo(buyChains, []);
   const [step, setStep] = useState<Step>("amount");
-  // A ChainRails chain hands off to the ChainRails Buy flow.
-  const [crDest, setCrDest] = useState<RampDestination | null>(null);
-  const [crResumeId, setCrResumeId] = useState<string | null>(null);
 
   const [amount, setAmount] = useState(launch?.amount ?? "");
   const [token, setToken] = useState<PaycrestToken>("USDC");
@@ -141,10 +135,7 @@ export function BuyScreen() {
           if (d.currency && PAYCREST_FIAT.includes(d.currency as PaycrestFiat))
             setCurrency(d.currency as PaycrestFiat);
           if (d.token === "USDC" || d.token === "USDT") setToken(d.token);
-          if (d.crChain) {
-            const dest = CHAINRAILS_RAMP_DESTINATIONS.find((x) => x.chainrailsChain === d.crChain);
-            if (dest) setCrDest(dest);
-          } else if (d.chain && chains.includes(d.chain as ChainId)) {
+          if (d.chain && chains.includes(d.chain as ChainId)) {
             setChain(d.chain as ChainId);
           }
         }
@@ -159,21 +150,12 @@ export function BuyScreen() {
 
   useEffect(() => {
     if (!hydrated.current) return;
-    void saveComposeDraft("buy", { amount, currency, token, chain, crChain: crDest?.chainrailsChain });
-  }, [amount, currency, token, chain, crDest]);
+    void saveComposeDraft("buy", { amount, currency, token, chain });
+  }, [amount, currency, token, chain]);
 
   // Resume a Buy order tapped in History.
   useEffect(() => {
     if (!resumeOrder) return;
-    if (resumeOrder.chainrailsChain) {
-      const dest = CHAINRAILS_RAMP_DESTINATIONS.find((d) => d.chainrailsChain === resumeOrder.chainrailsChain);
-      if (dest) {
-        setCrDest(dest);
-        setCrResumeId(resumeOrder.id);
-      }
-      setResumeOrder(null);
-      return;
-    }
     if (resumeOrder.direction === "onramp") {
       void onramp.resume(resumeOrder.id);
       setResumeOrder(null);
@@ -199,7 +181,6 @@ export function BuyScreen() {
   }, [currency, token]);
 
   // Only chains where the token is supported (live list, with a fallback).
-  // ChainRails only delivers USDC, so its chains need USDC — Tron has none.
   const tokens = useTokenSupport();
   const tokenChains = chains.filter((id) => tokens.paycrest(id, token));
   const firstTokenChain = tokenChains[0];
@@ -243,20 +224,14 @@ export function BuyScreen() {
       ? "Enter your wallet address"
       : (accountBlocker(refund, lookup) ?? (buyerProblems[0]?.replace(/\.$/, "") || null));
 
-  // The token + chain picker, shared with the ChainRails flow.
+  // The token + chain picker.
   const chainPicker = (
     <>
       <TokenChainPill
-        token={crDest ? "USDC" : token}
-        chainName={crDest?.label ?? chainName}
-        tokenLogo={<TokenLogo symbol={crDest ? "USDC" : token} size={z(28)} />}
-        chainLogo={
-          crDest ? (
-            <RampLogo chainrailsChain={crDest.chainrailsChain} label={crDest.label} size={z(11)} />
-          ) : (
-            <ChainLogo id={chain} size={z(11)} />
-          )
-        }
+        token={token}
+        chainName={chainName}
+        tokenLogo={<TokenLogo symbol={token} size={z(28)} />}
+        chainLogo={<ChainLogo id={chain} size={z(11)} />}
         onPress={() => setChainOpen(true)}
       />
       <TokenChainSheet
@@ -264,53 +239,19 @@ export function BuyScreen() {
         onClose={() => setChainOpen(false)}
         title="Receive on"
         hint="The chain your stablecoin lands on. Base, Arbitrum and Polygon have near-zero fees."
-        token={crDest ? "USDC" : token}
+        token={token}
         tokens={TOKENS}
-        onTokenChange={(t) => {
-          setToken(t as PaycrestToken);
-          if (t === "USDT") setCrDest(null);
-        }}
-        chains={[
-          ...tokenChains.map((id) => ({
-            value: id,
-            label: getChain(id)?.name ?? id,
-            logo: <ChainLogo id={id} size={z(28)} />,
-          })),
-          ...((crDest ? "USDC" : token) === "USDC"
-            ? CHAINRAILS_RAMP_DESTINATIONS.filter((d) => tokens.chainrails(d.chainrailsChain, "USDC")).map((d) => ({
-                value: `cr:${d.chainrailsChain}`,
-                label: d.label,
-                logo: <RampLogo chainrailsChain={d.chainrailsChain} label={d.label} size={z(28)} />,
-              }))
-            : []),
-        ]}
-        value={crDest ? `cr:${crDest.chainrailsChain}` : chain}
-        onSelect={(v) => {
-          if (v.startsWith("cr:")) {
-            const dest = CHAINRAILS_RAMP_DESTINATIONS.find((d) => `cr:${d.chainrailsChain}` === v);
-            if (dest) setCrDest(dest);
-            return;
-          }
-          setCrDest(null);
-          setChain(v as ChainId);
-        }}
+        onTokenChange={(t) => setToken(t as PaycrestToken)}
+        chains={tokenChains.map((id) => ({
+          value: id,
+          label: getChain(id)?.name ?? id,
+          logo: <ChainLogo id={id} size={z(28)} />,
+        }))}
+        value={chain}
+        onSelect={(v) => setChain(v as ChainId)}
       />
     </>
   );
-
-  if (crDest) {
-    return (
-      <ChainrailsBuyFlow
-        destination={crDest}
-        resumeOrderId={crResumeId ?? undefined}
-        chainPicker={chainPicker}
-        onBack={() => {
-          setCrDest(null);
-          setCrResumeId(null);
-        }}
-      />
-    );
-  }
 
   if (onramp.status !== "idle") {
     return (

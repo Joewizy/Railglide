@@ -11,7 +11,7 @@ import {
 let cache: TokenSupport | null = null;
 
 /**
- * Which stablecoins Paycrest and ChainRails support on each chain. Starts on
+ * Which stablecoins Paycrest supports on each chain. Starts on
  * the built-in fallback (so pickers never flash empty) and swaps in the live
  * list from /api/tokens once it loads. Fetched once per page load.
  */
@@ -26,7 +26,7 @@ export function useTokenSupport() {
     fetch("/api/tokens")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: TokenSupport | null) => {
-        if (!data?.paycrest || !data?.chainrails) return;
+        if (!data?.paycrest) return;
         cache = data;
         if (!cancelled) setSupport(data);
       })
@@ -44,8 +44,5 @@ export function useTokenSupport() {
       const slug = paycrestNetworkSlug(chainId);
       return !!slug && (support.paycrest[slug] ?? []).some((t) => t === token);
     },
-    /** ChainRails supports this token on its chain (e.g. "TRON_MAINNET"). */
-    chainrails: (chainrailsChain: string, token: string) =>
-      (support.chainrails[chainrailsChain] ?? []).some((t) => t === token),
   };
 }

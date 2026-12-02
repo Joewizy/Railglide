@@ -12,7 +12,7 @@ import { PickerSheet, type PickerGroup } from "./PickerSheet";
 import { Flag } from "./sendKit";
 
 export type CountryOption = {
-  /** What the flow's chooser understands: a Paycrest code ("NGN") or "cr:CM". */
+  /** What the flow's chooser understands: a Paycrest code, e.g. "NGN". */
   value: string;
   countryCode: string;
   countryName: string;
@@ -61,7 +61,7 @@ export function CurrencyPicker({
   value: string;
   /** Paycrest corridors, shown first. */
   popular: CountryOption[];
-  /** Everything else (ChainRails countries), alphabetical. */
+  /** Any other countries, alphabetical. */
   all: CountryOption[];
   /** Keeps recents separate for Buy and Sell. */
   storageKey: string;

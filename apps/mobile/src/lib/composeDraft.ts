@@ -13,21 +13,9 @@ export type ComposeDraft = {
   token?: string;
   /** Buy: the receive chain. Sell: the source chain. A ChainId. */
   chain?: string;
-  /** ChainRails corridor chain (Buy only), when a non-Paycrest chain is picked. */
-  crChain?: string;
-};
-
-/** ChainRails Buy-panel inputs, kept per corridor chain. */
-export type ChainrailsRampDraft = {
-  amount?: string;
-  countryCode?: string;
-  fields?: Record<string, string>;
-  /** The delivery address the user pasted (mobile collects it inline). */
-  address?: string;
 };
 
 const composeKey = (flow: ComposeFlow) => `railglide:compose:${flow}`;
-const crRampKey = (chain: string) => `railglide:cr-ramp:${chain}`;
 
 async function loadJson<T>(key: string): Promise<T | null> {
   try {
@@ -59,19 +47,3 @@ export const loadComposeDraft = (flow: ComposeFlow) =>
 export const saveComposeDraft = (flow: ComposeFlow, draft: ComposeDraft) =>
   saveJson(composeKey(flow), draft);
 export const clearComposeDraft = (flow: ComposeFlow) => remove(composeKey(flow));
-
-// The KYC/contact email is reused across every ramp order, so it lives on its
-// own key (not the per-chain draft, which is cleared once an order is created).
-const EMAIL_KEY = "railglide:ramp:email";
-export const loadSavedEmail = () => loadJson<string>(EMAIL_KEY);
-export const saveSavedEmail = (email: string) =>
-  saveJson(EMAIL_KEY, email.trim());
-
-export const loadChainrailsRampDraft = (chain: string) =>
-  loadJson<ChainrailsRampDraft>(crRampKey(chain));
-export const saveChainrailsRampDraft = (
-  chain: string,
-  draft: ChainrailsRampDraft
-) => saveJson(crRampKey(chain), draft);
-export const clearChainrailsRampDraft = (chain: string) =>
-  remove(crRampKey(chain));

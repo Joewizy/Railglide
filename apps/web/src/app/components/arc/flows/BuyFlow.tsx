@@ -3,17 +3,13 @@
 /**
  * BuyFlow — guided fiat on-ramp (local currency → stablecoin).
  *
- * Paycrest is our #1 on-ramp: for the chains it serves the user gets the clean
- * pay-fiat → receive-USDC/USDT flow (rate line, refund account on Review).
- * Chains Paycrest can't reach (Optimism, Avalanche, Solana, Starknet, Monad,
- * HyperEVM, Lisk, Tron) route to ChainRails via <ChainrailsBuyPanel>, which
- * needs only a destination address — the provider checkout collects payment.
+ * Runs on Paycrest: pay fiat → receive USDC/USDT on a Paycrest chain (rate
+ * line on the form, refund account on Review).
  */
 
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import {
-  DEFAULT_SETTLEMENT_CHAIN_ID,
   getChain,
   resolveChain,
   type ChainId,
@@ -23,13 +19,6 @@ import {
   PAYCREST_FIAT,
   isPaycrestFiat,
 } from "@/rails/paycrest";
-import {
-  CHAINRAILS_EXTRA_FIAT,
-  CHAINRAILS_RAMP_DESTINATIONS,
-  chainrailsDestinationFor,
-  type RampCountry,
-  type RampDestination,
-} from "@/rails/chainrails";
 import { usePaycrestNetwork } from "@/hooks/usePaycrestNetwork";
 import { usePaycrestRate } from "@/hooks";
 import { fetchPaycrestRate } from "@/lib/paycrestRate";
@@ -39,11 +28,9 @@ import {
   formatNumber,
   formatToken,
 } from "@/utils";
-import { useRampCountries } from "@/hooks/useRampCountries";
 import { useTokenSupport } from "@/hooks/useTokenSupport";
-import { ChainrailsBuyPanel } from "./ChainrailsBuyPanel";
 import { BuyReview } from "./BuyReview";
-import { ChainLogo, RampLogo, TokenLogo } from "../Web3Logo";
+import { ChainLogo, TokenLogo } from "../Web3Logo";
 import {
   AmountField,
   ArrowRight,
@@ -114,13 +101,6 @@ export function BuyFlow({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(step !== "review");
-  // Non-Paycrest destination → ChainRails panel. Null while on a Paycrest chain.
-  const [crDest, setCrDest] = useState<RampDestination | null>(null);
-  // Country picked from "More countries" (e.g. "IN"). Those currencies go
-  // through ChainRails on the chosen chain. "" = "Other country", not picked
-  // yet. Null while paying with a Paycrest currency.
-  const [payCountry, setPayCountry] = useState<string | null>(null);
-
   // Receiving USDC needs no wallet switch — it lands at your address on any
   // supported chain. So the destination is an explicit choice, pre-selected to
   // the chain you're already on (when supported) and overridable below.
@@ -129,102 +109,30 @@ export function BuyFlow({
   const [networkTouched, setNetworkTouched] = useState(false);
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [chainOpen, setChainOpen] = useState(false);
-  // Every country ChainRails can sell to, for the searchable currency picker.
-  const { countries: buyCountries } = useRampCountries("on-ramp");
   const tokens = useTokenSupport();
   useEffect(() => {
-    if (!networkTouched && !crDest) setNetwork(smartDefault);
-  }, [smartDefault, networkTouched, crDest]);
+    if (!networkTouched) setNetwork(smartDefault);
+  }, [smartDefault, networkTouched]);
   // Live unit rate, fetched once per (currency, token) pair — we divide the
   // typed fiat by it locally so the crypto estimate updates with no extra API
   // calls. The exact rate locks when the order is created.
-  // Paycrest rate is irrelevant on a Chainrails chain (the panel fetches its
-  // own), so don't request it then.
-  const payDest =
-    payCountry === null
-      ? null
-      : (chainrailsDestinationFor(network) ??
-        chainrailsDestinationFor(DEFAULT_SETTLEMENT_CHAIN_ID));
-  const panelDest = crDest ?? payDest;
-  const { rate: unitRate } = usePaycrestRate(currency, token, !panelDest, "buy");
+  const { rate: unitRate } = usePaycrestRate(currency, token, true, "buy");
   const amountNum = Number(amount) || 0;
   const estimate = unitRate && amountNum > 0 ? amountNum / unitRate : null;
 
   const canContinue = Number(amount) > 0;
   const label = `Buy ${token} with ${amount} ${currency}`;
 
-  // "Paying with" picker: Paycrest currencies use this form; "cr:IN" style
-  // values (More countries) switch to the ChainRails panel.
-  const choosePayCurrency = (value: string) => {
-    if (!value.startsWith("cr:")) {
-      setCurrency(value);
-      setPayCountry(null);
-      return;
-    }
-    const countryCode = value.slice(3);
-    const extra = CHAINRAILS_EXTRA_FIAT.find(
-      (f) => f.countryCode === countryCode
-    );
-    if (extra) setCurrency(extra.code);
-    setPayCountry(countryCode);
-    setToken("USDC"); // ChainRails only delivers USDC
-  };
+  const chooseCountry = (o: CountryOption) => setCurrency(o.value);
 
-  // A row picked in the currency picker. Paycrest currencies keep this form;
-  // any other country goes through ChainRails (USDC only).
-  // A partner currency handed over from chat, picked once the list loads.
-  const [pendingCurrency, setPendingCurrency] = useState<string | null>(null);
-  useEffect(() => {
-    if (!pendingCurrency || !buyCountries.length) return;
-    const c = buyCountries.find((x) => x.currency.code === pendingCurrency);
-    if (c) {
-      setCurrency(c.currency.code);
-      setPayCountry(c.countryCode);
-      setToken("USDC");
-    }
-    setPendingCurrency(null);
-  }, [pendingCurrency, buyCountries]);
-
-  const chooseCountry = (o: CountryOption) => {
-    if (!o.value.startsWith("cr:")) {
-      choosePayCurrency(o.value);
-      return;
-    }
-    setCurrency(o.currencyCode);
-    setPayCountry(o.countryCode);
-    setToken("USDC");
-  };
-
-  // Country changed inside the ChainRails panel. A Paycrest currency goes
-  // back to the normal form.
-  const choosePanelCountry = (country: RampCountry) => {
-    const code = country.currency.code;
-    if (isPaycrestFiat(code) && !crDest) {
-      setCurrency(code);
-      setPayCountry(null);
-      return;
-    }
-    setCurrency(code);
-    setPayCountry(country.countryCode);
-  };
-
-  // Restore a saved currency, including the pinned ChainRails ones.
+  // Restore a saved currency if we still support it.
   const restoreCurrency = (code: string) => {
-    const extra = CHAINRAILS_EXTRA_FIAT.find(
-      (f) => f.code === code.toUpperCase()
-    );
-    if (extra) {
-      setCurrency(extra.code);
-      setPayCountry(extra.countryCode);
-    } else if (isPaycrestFiat(code)) {
-      setCurrency(code.toUpperCase());
-    }
+    if (isPaycrestFiat(code)) setCurrency(code.toUpperCase());
   };
 
   const selectNetwork = (id: ChainId) => {
     setNetworkTouched(true);
     setNetwork(id);
-    setCrDest(null);
   };
 
   // Restore review step after refresh (?flow=buy&step=review).
@@ -262,14 +170,8 @@ export function BuyFlow({
     if (!d) return;
     if (d.amount) setAmount(d.amount);
     if (d.currency) restoreCurrency(d.currency);
-    if (d.payCountry !== undefined) setPayCountry(d.payCountry);
     if (d.token === "USDC" || d.token === "USDT") setToken(d.token);
-    if (d.crChain) {
-      const dest = CHAINRAILS_RAMP_DESTINATIONS.find(
-        (c) => c.chainrailsChain === d.crChain
-      );
-      if (dest) setCrDest(dest);
-    } else if (d.chain) {
+    if (d.chain) {
       setNetwork(d.chain as ChainId);
       setNetworkTouched(true);
     }
@@ -281,24 +183,14 @@ export function BuyFlow({
     if (!launch || launch.flow !== "buy") return;
     if (launch.amount) setAmount(launch.amount);
     if (launch.currency) {
-      const code = launch.currency.toUpperCase();
-      // Main or pinned currencies restore straight away; any other partner
-      // currency (e.g. GBP from chat) waits for the country list below.
-      if (isPaycrestFiat(code) || CHAINRAILS_EXTRA_FIAT.some((f) => f.code === code))
-        restoreCurrency(code);
-      else setPendingCurrency(code);
+      restoreCurrency(launch.currency);
     }
     if (launch.token === "USDC" || launch.token === "USDT") {
       setToken(launch.token);
     }
-    // Chain: a ChainRails chain enum (e.g. "MONAD_MAINNET") or a chain name.
     if (launch.chain) {
-      const dest = CHAINRAILS_RAMP_DESTINATIONS.find(
-        (d) => d.chainrailsChain === launch.chain
-      );
-      const resolved = dest ? null : resolveChain(launch.chain);
-      if (dest) setCrDest(dest);
-      else if (resolved) selectNetwork(resolved);
+      const resolved = resolveChain(launch.chain);
+      if (resolved) selectNetwork(resolved);
     }
     clearPendingLaunch();
   }, []);
@@ -312,10 +204,8 @@ export function BuyFlow({
       currency,
       token,
       chain: network,
-      crChain: crDest?.chainrailsChain,
-      payCountry: payCountry ?? undefined,
     });
-  }, [amount, currency, token, network, crDest, payCountry, step]);
+  }, [amount, currency, token, network, step]);
 
   const refreshRate = async (draft: FlowDraft) => {
     const draftToken = draft.token ?? "USDC";
@@ -402,8 +292,6 @@ export function BuyFlow({
 
   if (!ready) return null;
 
-  // Paycrest review. (ChainRails quotes skip this and go straight to the
-  // order page — see the panel's onQuote below.)
   if (quote) {
     return (
       <BuyReview
@@ -435,8 +323,7 @@ export function BuyFlow({
     </>
   );
 
-  // Currency picker rows: Paycrest corridors first, then every other country
-  // ChainRails sells to (one row per country).
+  // Currency picker rows: the Paycrest currencies.
   const popularCountries: CountryOption[] = PAYCREST_FIAT.map((c) => ({
     value: c,
     countryCode: FIAT_HOME_COUNTRY[c]?.countryCode ?? "",
@@ -444,53 +331,20 @@ export function BuyFlow({
     currencyCode: c,
     currencyName: FIAT_NAMES[c] ?? c,
   }));
-  const otherCountries: CountryOption[] = buyCountries
-    .filter((c) => !isPaycrestFiat(c.currency.code))
-    .map((c) => ({
-      value: `cr:${c.countryCode}`,
-      countryCode: c.countryCode,
-      countryName: c.name,
-      currencyCode: c.currency.code,
-      currencyName: c.currency.name,
-    }));
   const selectedCountry =
     popularCountries.find((o) => o.value === currency) ?? popularCountries[0];
 
-  // Receive chains, from the live token lists (useTokenSupport). ChainRails
-  // only ever delivers USDC, so its chains need USDC there (Tron has none).
-  // ChainRails-only currencies (payCountry) deliver through ChainRails too.
-  const canReceiveOn = (id: ChainId, t: string) => {
-    if (payCountry === null) return tokens.paycrest(id, t);
-    const dest = chainrailsDestinationFor(id);
-    return t === "USDC" && !!dest && tokens.chainrails(dest.chainrailsChain, t);
-  };
-  const chainOptions = [
-    ...PAYCREST_CHAIN_IDS.filter((id) => canReceiveOn(id, token)).map((id) => {
-      const name = getChain(id)?.name ?? id;
-      return { value: id, label: name, logo: <ChainLogo id={id} label={name} size={28} /> };
-    }),
-    ...(token === "USDC"
-      ? CHAINRAILS_RAMP_DESTINATIONS.filter((d) =>
-          tokens.chainrails(d.chainrailsChain, "USDC")
-        ).map((d) => ({
-          value: `cr:${d.chainrailsChain}`,
-          label: d.label,
-          logo: <RampLogo chainrailsChain={d.chainrailsChain} label={d.label} size={28} />,
-        }))
-      : []),
-  ];
-  const chainName = crDest?.label ?? getChain(network)?.name ?? network;
-  const pickChain = (v: string) => {
-    if (!v.startsWith("cr:")) return selectNetwork(v as ChainId);
-    const dest = CHAINRAILS_RAMP_DESTINATIONS.find(
-      (d) => d.chainrailsChain === v.slice(3)
-    );
-    if (dest) setCrDest(dest);
-  };
+  // Receive chains that carry this token, from the live token list.
+  const canReceiveOn = (id: ChainId, t: string) => tokens.paycrest(id, t);
+  const chainOptions = PAYCREST_CHAIN_IDS.filter((id) =>
+    canReceiveOn(id, token)
+  ).map((id) => {
+    const name = getChain(id)?.name ?? id;
+    return { value: id, label: name, logo: <ChainLogo id={id} label={name} size={28} /> };
+  });
+  const chainName = getChain(network)?.name ?? network;
   const pickToken = (t: string) => {
     setToken(t as (typeof TOKENS)[number]);
-    // ChainRails only delivers USDC — leave its chain if picking USDT.
-    if (t === "USDT") setCrDest(null);
     // Move off a chain that doesn't carry this token.
     if (!canReceiveOn(network, t)) {
       const next = PAYCREST_CHAIN_IDS.find((id) => canReceiveOn(id, t));
@@ -504,13 +358,7 @@ export function BuyFlow({
         token={token}
         chainName={chainName}
         tokenLogo={<TokenLogo symbol={token} size={28} />}
-        chainLogo={
-          crDest ? (
-            <RampLogo chainrailsChain={crDest.chainrailsChain} label={crDest.label} size={10} />
-          ) : (
-            <ChainLogo id={network} label={chainName} size={10} />
-          )
-        }
+        chainLogo={<ChainLogo id={network} label={chainName} size={10} />}
         onClick={() => setChainOpen((v) => !v)}
       />
       <TokenChainPicker
@@ -523,36 +371,11 @@ export function BuyFlow({
         onTokenChange={pickToken}
         tokenLogo={(t) => <TokenLogo symbol={t} size={18} />}
         chains={chainOptions}
-        value={crDest ? `cr:${crDest.chainrailsChain}` : network}
-        onSelect={pickChain}
+        value={network}
+        onSelect={(v) => selectNetwork(v as ChainId)}
       />
     </div>
   );
-
-  // ChainRails chain or ChainRails-only currency → ChainRails panel.
-  if (panelDest) {
-    return (
-      <FlowPage mode="buy" onBack={handleBack}>
-        {pageHeader}
-        <ChainrailsBuyPanel
-          destination={panelDest}
-          amount={amount}
-          onAmountChange={setAmount}
-          countryCode={payCountry ?? undefined}
-          onCountryChange={payCountry === null ? undefined : choosePanelCountry}
-          onQuote={(q) => {
-            // The panel already showed the amounts and took the address, so
-            // skip the review screen and go straight to the order page.
-            clearFlowDraft();
-            clearComposeDraft("buy");
-            patchUrl({ step: null });
-            onSubmit({ text: `Buy ${q.to.amount} on ${q.to.label}`, quote: q });
-          }}
-          chainPicker={tokenChainPicker}
-        />
-      </FlowPage>
-    );
-  }
 
   // ----- Amount screen (same layout as Sell) ----------------------------
   return (
@@ -579,7 +402,7 @@ export function BuyFlow({
               title="Pay with"
               value={selectedCountry.value}
               popular={popularCountries}
-              all={otherCountries}
+              all={[]}
               storageKey="buy"
               onSelect={chooseCountry}
             />

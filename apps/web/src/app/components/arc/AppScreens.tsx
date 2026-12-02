@@ -13,12 +13,6 @@ import { formatToken } from "@/utils/format";
 import { Icon } from "./icons";
 import { PayoutForm, type PayoutDetails } from "./SendScreen";
 import { upsertRecipient, useRecipients, type Recipient } from "./recipients";
-import {
-  loadTrackedRampOrders,
-  type TrackedRampOrder,
-} from "./chainrailsOrders";
-import { loadSavedEmail } from "./rampEmail";
-import { classifyRampStatus, type RampOrderPhase } from "@/rails/chainrails";
 
 /* ────────────────── HISTORY ────────────────── */
 
@@ -79,12 +73,9 @@ function timeAgo(iso: string | null): string {
 
 export function HistoryScreen({
   onResume,
-  onResumeChainrails,
 }: {
   /** Called when the user taps a still-fundable order to complete it. */
   onResume?: (order: Order) => void;
-  /** Called when the user taps a Chainrails order to view it. */
-  onResumeChainrails?: (order: TrackedRampOrder) => void;
 }) {
   const { address, isConnected } = useAccount();
   const { openConnectModal } = useConnectModal();
@@ -152,22 +143,6 @@ export function HistoryScreen({
     }
   }, [isConnected, address, load]);
 
-  // Paycrest (signed-in wallet) and ChainRails (this browser / email) orders,
-  // merged into one list, newest first.
-  const rampHistory = useChainrailsHistory();
-  const merged = [
-    ...orders.map((order) => ({
-      kind: "paycrest" as const,
-      at: order.createdAt ? Date.parse(order.createdAt) : 0,
-      order,
-    })),
-    ...rampHistory.orders.map((order) => ({
-      kind: "chainrails" as const,
-      at: order.createdAt,
-      order,
-    })),
-  ].sort((a, b) => b.at - a.at);
-
   return (
     <div className="col gap-6">
       <header className="row between center wrap" style={{ gap: 12 }}>
@@ -229,25 +204,15 @@ export function HistoryScreen({
         />
       ) : error ? (
         <EmptyState title="Couldn't load orders" sub={error} />
-      ) : loading && orders.length === 0 && rampHistory.orders.length === 0 ? (
+      ) : loading && orders.length === 0 ? (
         <EmptyState title="Loading…" sub="Fetching your orders." />
       ) : null}
 
-      {/* One list, newest first, whichever provider ran the order. */}
-      {merged.length > 0 ? (
+      {orders.length > 0 ? (
         <div className="col gap-3">
-          {merged.map((item) =>
-            item.kind === "paycrest" ? (
-              <OrderCard key={item.order.id} order={item.order} onResume={onResume} />
-            ) : (
-              <ChainrailsOrderCard
-                key={`cr-${item.order.id}`}
-                order={item.order}
-                phase={rampHistory.phases[item.order.id]}
-                onResume={onResumeChainrails}
-              />
-            )
-          )}
+          {orders.map((order) => (
+            <OrderCard key={order.id} order={order} onResume={onResume} />
+          ))}
         </div>
       ) : (
         isConnected &&
@@ -261,215 +226,6 @@ export function HistoryScreen({
         )
       )}
     </div>
-  );
-}
-
-/** Chip tone/label for a Chainrails ramp phase. */
-function chainrailsChip(
-  phase: RampOrderPhase | undefined,
-  direction: "onramp" | "offramp"
-): { tone: "ok" | "pend" | "err"; label: string } {
-  switch (phase) {
-    case "completed":
-      return {
-        tone: "ok",
-        label: direction === "offramp" ? "Paid out" : "Received",
-      };
-    case "expired":
-      return { tone: "err", label: "Expired" };
-    case "failed":
-      return { tone: "err", label: "Failed" };
-    case "processing":
-      return { tone: "pend", label: "Confirming" };
-    case "pending":
-      return { tone: "pend", label: "Awaiting payment" };
-    default:
-      return { tone: "pend", label: "Checking…" };
-  }
-}
-
-/** A server order summary (GET /api/chainrails/orders) shaped for the card. */
-type ServerRampOrder = {
-  id: string | number;
-  direction: "onramp" | "offramp" | null;
-  fiatCurrency: string | null;
-  fiatAmount: number | null;
-  cryptoCurrency: string | null;
-  cryptoAmount: number | null;
-  createdAt: string | null;
-};
-
-function serverOrderToTracked(o: ServerRampOrder): TrackedRampOrder {
-  return {
-    id: String(o.id),
-    direction: o.direction === "onramp" ? "onramp" : "offramp",
-    chainLabel: "", // the store doesn't keep the display label
-    cryptoLabel:
-      o.cryptoAmount != null
-        ? `${o.cryptoAmount} ${o.cryptoCurrency ?? "USDC"}`
-        : (o.cryptoCurrency ?? "USDC"),
-    fiatLabel:
-      o.fiatAmount != null
-        ? `${o.fiatAmount.toLocaleString()} ${o.fiatCurrency ?? ""}`.trim()
-        : undefined,
-    createdAt: o.createdAt ? Date.parse(o.createdAt) : Date.now(),
-  };
-}
-
-/** Union by id — the local track has fuller labels, so it wins on overlap. */
-function mergeRampOrders(
-  local: TrackedRampOrder[],
-  server: TrackedRampOrder[]
-): TrackedRampOrder[] {
-  const byId = new Map<string, TrackedRampOrder>();
-  for (const o of server) byId.set(o.id, o);
-  for (const o of local) byId.set(o.id, o);
-  return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
-}
-
-/** Chainrails ramp orders (local track + server history), status re-fetched. */
-/** ChainRails orders (this browser + server history by saved email) with live phases. */
-function useChainrailsHistory() {
-  const [orders, setOrders] = useState<TrackedRampOrder[]>([]);
-  const [phases, setPhases] = useState<Record<string, RampOrderPhase>>({});
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const local = loadTrackedRampOrders();
-      // Server-side history for this person (cross-device), keyed by saved email.
-      let server: TrackedRampOrder[] = [];
-      const email = loadSavedEmail();
-      if (email) {
-        try {
-          const res = await fetch(
-            `/api/chainrails/orders?email=${encodeURIComponent(email)}`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            server = (Array.isArray(data?.orders) ? data.orders : []).map(
-              serverOrderToTracked
-            );
-          }
-        } catch {
-          /* fall back to the local track */
-        }
-      }
-      if (cancelled) return;
-
-      const merged = mergeRampOrders(local, server);
-      setOrders(merged);
-
-      const entries = await Promise.all(
-        merged.map(async (o): Promise<[string, RampOrderPhase]> => {
-          try {
-            const res = await fetch(`/api/chainrails/ramp/orders/${o.id}`, {
-              cache: "no-store",
-            });
-            if (!res.ok) return [o.id, "unknown"];
-            const data = await res.json();
-            return [o.id, classifyRampStatus(data?.status)];
-          } catch {
-            return [o.id, "unknown"];
-          }
-        })
-      );
-      if (!cancelled) setPhases(Object.fromEntries(entries));
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return { orders, phases };
-}
-
-function ChainrailsOrderCard({
-  order,
-  phase,
-  onResume,
-}: {
-  order: TrackedRampOrder;
-  phase?: RampOrderPhase;
-  onResume?: (order: TrackedRampOrder) => void;
-}) {
-  const chip = chainrailsChip(phase, order.direction);
-  const isOfframp = order.direction === "offramp";
-  // Both buys and sells re-open now: buys resume the checkout status screen,
-  // sells reopen CashoutFlow's deposit screen (see resumeChainrailsOrder).
-  const openable = !!onResume;
-  return (
-    <article
-      className="card"
-      onClick={openable ? () => onResume?.(order) : undefined}
-      style={{ padding: 16, cursor: openable ? "pointer" : "default" }}
-    >
-      <div className="row between center" style={{ gap: 12 }}>
-        <div className="col" style={{ gap: 2, minWidth: 0 }}>
-          <span style={{ fontSize: 15, fontWeight: 500 }}>
-            {isOfframp ? "Sell" : "Buy crypto"} ·{" "}
-            <span className="font-mono">{order.cryptoLabel}</span>
-          </span>
-          <span
-            className="muted"
-            style={{
-              fontSize: 12.5,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {order.chainLabel}
-            {order.address ? ` · ${shortAddress(order.address)}` : ""}
-          </span>
-        </div>
-        <span
-          className={
-            chip.tone === "ok"
-              ? "chip chip-ok"
-              : chip.tone === "pend"
-                ? "chip chip-pend"
-                : "chip chip-err"
-          }
-          style={{ padding: "2px 10px", flex: "0 0 auto" }}
-        >
-          {chip.label}
-        </span>
-      </div>
-
-      <div className="hr" style={{ margin: "12px 0" }} />
-
-      <div className="row between center" style={{ fontSize: 12.5 }}>
-        <span className="font-mono" style={{ color: "var(--accent)" }}>
-          {order.fiatLabel ?? "—"}
-        </span>
-        <span className="muted font-mono" style={{ fontSize: 11 }}>
-          {timeAgo(new Date(order.createdAt).toISOString())} · #{order.id}
-        </span>
-      </div>
-
-      {openable && (
-        <div
-          className="row center between"
-          style={{
-            marginTop: 12,
-            paddingTop: 12,
-            borderTop: "1px solid var(--line)",
-          }}
-        >
-          <span
-            style={{
-              fontSize: 12.5,
-              fontWeight: 500,
-              color: "var(--fg-soft)",
-            }}
-          >
-            View order
-          </span>
-          <Icon.ArrowRight size={13} />
-        </div>
-      )}
-    </article>
   );
 }
 

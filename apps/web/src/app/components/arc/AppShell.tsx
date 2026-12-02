@@ -20,7 +20,6 @@ import { RelaySwapPanel } from "./RelaySwapPanel";
 import { CashoutFlow } from "./flows/CashoutFlow";
 import { BuyFlow } from "./flows/BuyFlow";
 import { HistoryScreen, RecipientsScreen, type Order } from "./AppScreens";
-import { type TrackedRampOrder } from "./chainrailsOrders";
 import {
   DEFAULT_SETTLEMENT_CHAIN_ID,
   IS_TESTNET,
@@ -45,7 +44,6 @@ import {
 } from "./swapUrl";
 import { useSwapFlowNav } from "./useSwapFlowNav";
 import { useOrderNotifications } from "./useOrderNotifications";
-import { useRampOrderNotifications } from "./useRampOrderNotifications";
 import {
   matchRecipient,
   storePendingRecipient,
@@ -160,51 +158,6 @@ function intentFromOrder(o: Order): Intent {
   };
 }
 
-/** Minimal Intent to re-open a tracked Chainrails buy so its status/checkout
- *  can be viewed. `resumeOrderId` tells ChainrailsStatus to poll, never create. */
-function intentFromChainrailsOrder(o: TrackedRampOrder): Intent {
-  return {
-    text: `Buy ${o.cryptoLabel} on ${o.chainLabel}`,
-    resumeOrderId: o.id,
-    quote: {
-      from: { token: "FIAT", chain: o.chainLabel, amount: 0 },
-      to: {
-        kind: "Wallet",
-        currency: "USDC",
-        amount: o.cryptoLabel,
-        label: o.chainLabel,
-        sub: o.address ?? "",
-      },
-      rate: null,
-      fee: { network: "—", rail: "—", spread: "—", total: "—" },
-      eta: "≈ 3–10 min",
-      rail: [],
-      kind: "fiat",
-      railName: "Chainrails",
-      railReason: "",
-      exec: {
-        rail: "chainrails",
-        action: "onramp",
-        fromChain: "ethereum",
-        fromToken: "USDC" as TokenSymbol,
-        fromAmount: "0",
-        toChain: null,
-        toToken: "USDC" as TokenSymbol,
-        fiatCurrency: null,
-        recipient: o.address ?? null,
-        chainrailsRamp: {
-          provider: "",
-          countryCode: "",
-          cryptoAmount: 0,
-          destinationChain: "",
-          destinationLabel: o.chainLabel,
-          addressKind: "evm",
-        },
-      },
-    },
-  };
-}
-
 const MOBILE_QUERY = "(max-width: 860px)";
 
 function useIsMobile(): boolean {
@@ -283,45 +236,14 @@ export default function AppShell() {
     setDrawerOpen(false);
   };
 
-  const resumeChainrailsOrder = (order: TrackedRampOrder) => {
-    clearFlowDraft();
-    // Sells live in CashoutFlow, not StatusScreen. The order id rides in the URL
-    // (crOrder) so a refresh stays on the deposit screen; CashoutFlow looks the
-    // rest up from tracked History.
-    if (order.direction === "offramp") {
-      patchUrl(
-        {
-          view: "send",
-          flow: "cashout",
-          status: null,
-          step: null,
-          crOrder: order.id,
-        },
-        { push: true }
-      );
-      setDrawerOpen(false);
-      return;
-    }
-    const intent = intentFromChainrailsOrder(order);
-    storeIntent(intent);
-    setRecentIntent(intent);
-    patchUrl(
-      { view: "send", flow: null, status: true, step: null },
-      { push: true }
-    );
-    setDrawerOpen(false);
-  };
-
   // Toast orders that finished while the user was away; "View" reopens them.
   useOrderNotifications(resumeOrder);
-  useRampOrderNotifications(resumeChainrailsOrder);
 
   const pickFlow = (id: FlowId | "describe") => {
     clearFlowDraft();
     // Push so the back button returns to the chooser, not out of the app.
-    // crOrder: null so a fresh Sell never inherits a resumed order from the URL.
     patchUrl(
-      { view: "send", flow: id, status: null, step: null, crOrder: null },
+      { view: "send", flow: id, status: null, step: null },
       { push: true }
     );
   };
@@ -450,10 +372,7 @@ export default function AppShell() {
       >
         {view === "send" && sendBody}
         {view === "history" && (
-          <HistoryScreen
-            onResume={resumeOrder}
-            onResumeChainrails={resumeChainrailsOrder}
-          />
+          <HistoryScreen onResume={resumeOrder} />
         )}
         {view === "recipients" && <RecipientsScreen onSend={sendToRecipient} />}
       </div>

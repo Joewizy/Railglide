@@ -9,7 +9,7 @@
  * execute flow downstream (today: the existing SendScreen; the per-goal
  * guided flows replace its body in Phase 2).
  *
- * Rails (CCTP / Paycrest / Relay / Chainrails) are never named here.
+ * Rails (CCTP / Paycrest / Relay) are never named here.
  */
 
 import React from "react";

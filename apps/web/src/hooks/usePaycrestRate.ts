@@ -26,8 +26,7 @@ export interface UsePaycrestRateReturn {
 export function usePaycrestRate(
   currency: string,
   token: string,
-  /** Skip fetching entirely when false — e.g. a non-Paycrest (Chainrails) chain
-   *  is selected, so Paycrest's rate is irrelevant and shouldn't be requested. */
+  /** Skip fetching entirely when false, e.g. while the form isn't ready. */
   enabled = true,
   /** Buy (on-ramp) and Sell (off-ramp) use different rates. */
   side: "buy" | "sell" = "sell"

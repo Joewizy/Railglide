@@ -60,8 +60,6 @@ export function mergeSwapSearchParams(
     flow?: FlowId | "describe" | null;
     status?: boolean | null;
     step?: FlowStep | null;
-    /** ChainRails Sell order being resumed — keeps refresh on the deposit screen. */
-    crOrder?: string | null;
   }
 ): string {
   const params = new URLSearchParams(current.toString());
@@ -81,10 +79,6 @@ export function mergeSwapSearchParams(
   if (patch.step !== undefined) {
     if (patch.step === null || patch.step === "compose") params.delete("step");
     else params.set("step", patch.step);
-  }
-  if (patch.crOrder !== undefined) {
-    if (patch.crOrder === null) params.delete("crOrder");
-    else params.set("crOrder", patch.crOrder);
   }
 
   return params.toString();
@@ -160,10 +154,6 @@ export type ComposeDraft = {
   token?: string;
   /** Buy: the receive network. Sell: the source chain. A ChainId. */
   chain?: string;
-  /** ChainRails corridor chain, set when a non-Paycrest destination is picked. */
-  crChain?: string;
-  /** Country picked from "More countries" (ChainRails currency), e.g. "IN". */
-  payCountry?: string;
 };
 
 type ComposeFlow = "buy" | "cashout";
@@ -190,51 +180,6 @@ export function storeComposeDraft(flow: ComposeFlow, draft: ComposeDraft): void 
 export function clearComposeDraft(flow: ComposeFlow): void {
   try {
     sessionStorage.removeItem(composeKey(flow));
-  } catch {
-    // ignore
-  }
-}
-
-/**
- * ChainRails ramp-panel inputs (the fiat amount, country, and dynamic provider
- * fields the panel collects for chains Paycrest can't reach). Kept per corridor
- * chain so switching destinations doesn't cross-contaminate, and cleared once a
- * quote is built. Survives refresh / back like {@link ComposeDraft}.
- */
-export type ChainrailsRampDraft = {
-  amount?: string;
-  countryCode?: string;
-  fields?: Record<string, string>;
-};
-
-const crRampKey = (chain: string) => `railglide:cr-ramp:${chain}`;
-
-export function loadChainrailsRampDraft(
-  chain: string
-): ChainrailsRampDraft | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = sessionStorage.getItem(crRampKey(chain));
-    return raw ? (JSON.parse(raw) as ChainrailsRampDraft) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function storeChainrailsRampDraft(
-  chain: string,
-  draft: ChainrailsRampDraft
-): void {
-  try {
-    sessionStorage.setItem(crRampKey(chain), JSON.stringify(draft));
-  } catch {
-    // sessionStorage unavailable — the panel just won't survive refresh.
-  }
-}
-
-export function clearChainrailsRampDraft(chain: string): void {
-  try {
-    sessionStorage.removeItem(crRampKey(chain));
   } catch {
     // ignore
   }

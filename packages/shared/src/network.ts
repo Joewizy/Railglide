@@ -2,7 +2,7 @@
  * Single source of truth for the network universe the app runs in.
  *
  * Flip the network flag between `testnet` and `mainnet` and every rail
- * (RainbowKit / Reown, Relay quote API, Chainrails, CCTP, Paycrest, the intent
+ * (RainbowKit / Reown, Relay quote API, CCTP, Paycrest, the intent
  * parser, the route planner) reads from this file. The web app sets it via
  * `NEXT_PUBLIC_NETWORK`; the mobile app via `EXPO_PUBLIC_NETWORK`. Each bundler
  * statically inlines only its own prefix, so the other reads as `undefined`.
@@ -89,12 +89,6 @@ export interface ChainEntry {
   viemChain?: Chain;
   isTestnet: boolean;
   explorer: string;
-  /**
-   * Whether Chainrails accepts this chain as a source for funding intent
-   * addresses (per docs.chainrails.io/essentials/integrations).
-   * Testnet: USDC-only constraint applies.
-   */
-  chainrailsSupported: boolean;
 }
 
 const CHAINS: ChainEntry[] = [
@@ -107,7 +101,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: mainnet,
     isTestnet: false,
     explorer: "https://etherscan.io",
-    chainrailsSupported: true,
   },
   {
     id: "base",
@@ -117,7 +110,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: base,
     isTestnet: false,
     explorer: "https://basescan.org",
-    chainrailsSupported: true,
   },
   {
     id: "arbitrum",
@@ -127,7 +119,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: arbitrum,
     isTestnet: false,
     explorer: "https://arbiscan.io",
-    chainrailsSupported: true,
   },
   {
     id: "optimism",
@@ -137,7 +128,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: optimism,
     isTestnet: false,
     explorer: "https://optimistic.etherscan.io",
-    chainrailsSupported: true,
   },
   {
     id: "polygon",
@@ -147,7 +137,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: polygon,
     isTestnet: false,
     explorer: "https://polygonscan.com",
-    chainrailsSupported: true, // mainnet only on Chainrails
   },
   {
     id: "avalanche",
@@ -157,7 +146,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: avalanche,
     isTestnet: false,
     explorer: "https://snowtrace.io",
-    chainrailsSupported: true,
   },
   {
     id: "bnb",
@@ -167,7 +155,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: bsc,
     isTestnet: false,
     explorer: "https://bscscan.com",
-    chainrailsSupported: true, // mainnet only on Chainrails
   },
   {
     id: "celo",
@@ -177,8 +164,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: celo,
     isTestnet: false,
     explorer: "https://celoscan.io",
-    // Paycrest corridor only; not in Chainrails' chain registry.
-    chainrailsSupported: false,
   },
   {
     id: "lisk",
@@ -188,7 +173,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: lisk,
     isTestnet: false,
     explorer: "https://blockscout.lisk.com",
-    chainrailsSupported: false,
   },
   {
     id: "scroll",
@@ -198,7 +182,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: scroll,
     isTestnet: false,
     explorer: "https://scrollscan.com",
-    chainrailsSupported: false,
   },
 
   // ---------- Non-EVM mainnet ----------
@@ -209,7 +192,6 @@ const CHAINS: ChainEntry[] = [
     numericId: 792703809, // Relay's solana id
     isTestnet: false,
     explorer: "https://solscan.io",
-    chainrailsSupported: true,
   },
   {
     id: "starknet",
@@ -222,7 +204,6 @@ const CHAINS: ChainEntry[] = [
     numericId: -1,
     isTestnet: false,
     explorer: "https://starkscan.co",
-    chainrailsSupported: true,
   },
 
   // ---------- EVM testnet ----------
@@ -234,7 +215,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: sepolia,
     isTestnet: true,
     explorer: "https://sepolia.etherscan.io",
-    chainrailsSupported: true,
   },
   {
     id: "base-sepolia",
@@ -244,7 +224,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: baseSepolia,
     isTestnet: true,
     explorer: "https://sepolia.basescan.org",
-    chainrailsSupported: true,
   },
   {
     id: "arbitrum-sepolia",
@@ -254,7 +233,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: arbitrumSepolia,
     isTestnet: true,
     explorer: "https://sepolia.arbiscan.io",
-    chainrailsSupported: true,
   },
   {
     id: "op-sepolia",
@@ -264,7 +242,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: optimismSepolia,
     isTestnet: true,
     explorer: "https://sepolia-optimism.etherscan.io",
-    chainrailsSupported: true,
   },
   {
     id: "polygon-amoy",
@@ -274,7 +251,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: polygonAmoy,
     isTestnet: true,
     explorer: "https://www.oklink.com/amoy",
-    chainrailsSupported: false, // Polygon is mainnet-only on Chainrails
   },
   {
     id: "avalanche-fuji",
@@ -284,7 +260,6 @@ const CHAINS: ChainEntry[] = [
     viemChain: avalancheFuji,
     isTestnet: true,
     explorer: "https://testnet.snowtrace.io",
-    chainrailsSupported: true,
   },
 
   // ---------- Non-EVM testnet ----------
@@ -295,7 +270,6 @@ const CHAINS: ChainEntry[] = [
     numericId: 1936682084,
     isTestnet: true,
     explorer: "https://solscan.io/?cluster=devnet",
-    chainrailsSupported: true,
   },
   {
     id: "starknet-sepolia",
@@ -304,7 +278,6 @@ const CHAINS: ChainEntry[] = [
     numericId: -2, // see note on `starknet` above
     isTestnet: true,
     explorer: "https://sepolia.starkscan.co",
-    chainrailsSupported: true,
   },
 ];
 
@@ -349,8 +322,6 @@ export interface TokenEntry {
   decimals: number;
   /** Per-chain contract address. Native gas tokens use the zero address. */
   addresses: Partial<Record<ChainId, string>>;
-  /** Chainrails accepts this token as funding for an intent address. */
-  chainrailsSupported: boolean;
 }
 
 const ZERO_EVM = "0x0000000000000000000000000000000000000000";
@@ -361,7 +332,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "USDC",
     name: "USD Coin",
     decimals: 6,
-    chainrailsSupported: true,
     addresses: {
       // Mainnet
       ethereum: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
@@ -389,7 +359,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "USDT",
     name: "Tether USD",
     decimals: 6,
-    chainrailsSupported: true,
     addresses: {
       ethereum: "0xdAC17F958D2ee523a2206206994597C13D831ec7",
       base: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
@@ -404,7 +373,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "DAI",
     name: "Dai",
     decimals: 18,
-    chainrailsSupported: true,
     addresses: {
       ethereum: "0x6B175474E89094C44Da98b954EedeAC495271d0F",
       base: "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb",
@@ -417,7 +385,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "EURC",
     name: "Euro Coin",
     decimals: 6,
-    chainrailsSupported: true,
     addresses: {
       ethereum: "0x1aBaEA1f7C830bD89Acc67eC4af516284b1bC33c",
       base: "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42",
@@ -427,7 +394,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "ETH",
     name: "Ethereum",
     decimals: 18,
-    chainrailsSupported: true,
     addresses: {
       ethereum: ZERO_EVM,
       base: ZERO_EVM,
@@ -443,7 +409,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "WETH",
     name: "Wrapped Ether",
     decimals: 18,
-    chainrailsSupported: true,
     addresses: {
       ethereum: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
       base: "0x4200000000000000000000000000000000000006",
@@ -456,7 +421,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "BNB",
     name: "BNB",
     decimals: 18,
-    chainrailsSupported: true,
     addresses: {
       bnb: ZERO_EVM,
     },
@@ -465,7 +429,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "STRK",
     name: "Starknet Token",
     decimals: 18,
-    chainrailsSupported: true,
     addresses: {
       starknet:
         "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
@@ -477,7 +440,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "SOL",
     name: "Solana",
     decimals: 9,
-    chainrailsSupported: false, // not in Chainrails source token list
     addresses: {
       solana: SOL_NATIVE,
       "solana-devnet": SOL_NATIVE,
@@ -487,7 +449,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "MATIC",
     name: "Polygon",
     decimals: 18,
-    chainrailsSupported: false,
     addresses: {
       polygon: ZERO_EVM,
       "polygon-amoy": ZERO_EVM,
@@ -497,7 +458,6 @@ const TOKENS: TokenEntry[] = [
     symbol: "AVAX",
     name: "Avalanche",
     decimals: 18,
-    chainrailsSupported: false,
     addresses: {
       avalanche: ZERO_EVM,
       "avalanche-fuji": ZERO_EVM,

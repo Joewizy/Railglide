@@ -425,13 +425,10 @@ export function SummaryRows({
 export function RateLine({
   rate,
   right,
-  approximate = false,
 }: {
   /** e.g. "1 USDC" and "1,375.32 NGN". */
   rate: { from: string; to: string } | null;
   right?: React.ReactNode;
-  /** Use ≈ instead of = (ChainRails rates are indicative). */
-  approximate?: boolean;
 }) {
   return (
     <div className="flex min-h-10 items-center justify-between gap-3 px-1 py-2 text-[13px] text-muted sm:px-1.5">
@@ -439,7 +436,7 @@ export function RateLine({
         <RefreshIcon />
         {rate ? (
           <span>
-            {rate.from} {approximate ? "≈" : "="}{" "}
+            {rate.from} ={" "}
             <strong className="font-semibold text-ink">{rate.to}</strong>
           </span>
         ) : (
@@ -492,7 +489,7 @@ export function PrimaryButton({
 
 /**
  * Inline notice. "warning" is the amber box (zero balance); "info" is the blue
- * box (ChainRails identity check); "error" is red text.
+ * box; "error" is red text.
  */
 export function Notice({
   tone,

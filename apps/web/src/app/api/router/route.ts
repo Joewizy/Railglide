@@ -18,11 +18,11 @@ import { fetchBurnFees } from "@/rails/cctp";
  * POST /api/router
  *
  * The rail router. Given a normalised transfer intent it picks the
- * cheapest rail (CCTP / Chainrails / Relay / Paycrest) and either:
+ * cheapest rail (CCTP / Relay / Paycrest) and either:
  *   - returns a live CCTP burn-fee quote inline — Circle's Iris API
  *     needs no key, and a route's fee schedule is intent-level; or
  *   - hands back the endpoint to call for that rail's live quote, since
- *     Chainrails / Relay / Paycrest quotes need execution-level params
+ *     Relay / Paycrest quotes need execution-level params
  *     (a recipient, a wallet address) the routing intent doesn't carry.
  *
  * `/api/quote` stays the Relay-specific endpoint; this route is the
@@ -36,7 +36,6 @@ const VALID_ACTIONS: RouteAction[] = ["bridge", "swap", "offramp", "onramp"];
 
 /** Where to fetch each rail's live quote, when it isn't returned inline. */
 const QUOTE_ENDPOINT: Partial<Record<RailName, string>> = {
-  chainrails: "/api/chainrails/quote",
   relay: "/api/quote",
   paycrest: "/api/paycrest/order",
 };

@@ -20,8 +20,6 @@ import { useAuth } from "@/store/auth";
 import { fetchOrders, type HistoryOrder } from "@/api/history";
 import { getOrder } from "@/api/paycrest";
 import { classifyPaycrestOrder, type PaycrestOrder } from "@/rails/paycrest";
-import { classifyRampStatus } from "@/rails/chainrails";
-import { useRampOrders, type RampOrderRecord } from "@/store/rampOrders";
 import { walletReady } from "@/wallet/config";
 import { PageTitle } from "@/components/form";
 import { theme } from "@/theme";
@@ -43,19 +41,6 @@ export function HistoryScreen() {
   const [selected, setSelected] = useState<HistoryOrder | null>(null);
   const navigation = useNavigation<NavigationProp<RootTabParamList>>();
   const setResumeOrder = useSession((s) => s.setResumeOrder);
-  // Device-local ChainRails orders (no wallet/sign-in needed).
-  const rampOrders = useRampOrders((s) => s.orders);
-
-  // Reopen a ChainRails order in its flow screen at the live status view.
-  const openRampOrder = (o: RampOrderRecord) => {
-    setResumeOrder({
-      id: o.id,
-      direction: o.direction,
-      chainrailsChain: o.chainrailsChain,
-    });
-    navigation.navigate(o.direction === "offramp" ? "Sell" : "Buy");
-  };
-
   // Still-open orders reopen in their flow screen so the user can finish them;
   // finished ones just show a read-only detail sheet.
   const openOrder = (o: HistoryOrder) => {
@@ -114,27 +99,6 @@ export function HistoryScreen() {
       </>
     );
 
-    // Local ChainRails orders don't need a wallet — show them above the prompt.
-    if (rampOrders.length > 0) {
-      return (
-        <ScrollView
-          style={styles.container}
-          contentContainerStyle={styles.content}
-        >
-          <PageTitle>History</PageTitle>
-          <RampSection orders={rampOrders} onOpen={openRampOrder} />
-          <View style={styles.signinCard}>
-            <Text style={styles.signinHeading}>See your bank orders too</Text>
-            <Text style={styles.muted}>
-              Bank transfer history is tied to your wallet. Connect and sign
-              (free, no transaction) to load it.
-            </Text>
-            {signInBlock}
-          </View>
-        </ScrollView>
-      );
-    }
-
     return (
       <Centered>
         <Text style={styles.title}>Sign in to see your orders</Text>
@@ -171,27 +135,13 @@ export function HistoryScreen() {
         </Text>
       )}
 
-      {ordersQuery.data?.orders.length === 0 && rampOrders.length === 0 && (
+      {ordersQuery.data?.orders.length === 0 && (
         <Text style={styles.muted}>No orders yet.</Text>
       )}
 
-      {/* One list, newest first, whichever provider ran the order. */}
-      {[
-        ...(ordersQuery.data?.orders ?? []).map((o) => ({
-          kind: "paycrest" as const,
-          at: o.createdAt ? Date.parse(o.createdAt) : 0,
-          o,
-        })),
-        ...rampOrders.map((r) => ({ kind: "ramp" as const, at: r.createdAt, r })),
-      ]
-        .sort((a, b) => b.at - a.at)
-        .map((item) =>
-          item.kind === "paycrest" ? (
-            <OrderRow key={item.o.id} order={item.o} onPress={() => openOrder(item.o)} />
-          ) : (
-            <RampSection key={`cr-${item.r.id}`} orders={[item.r]} onOpen={openRampOrder} />
-          )
-        )}
+      {ordersQuery.data?.orders.map((o) => (
+        <OrderRow key={o.id} order={o} onPress={() => openOrder(o)} />
+      ))}
 
       <OrderDetailModal order={selected} onClose={() => setSelected(null)} />
     </ScrollView>
@@ -221,63 +171,11 @@ function paycrestLabel(o: HistoryOrder): string {
   }
 }
 
-const RAMP_LABEL: Record<string, string> = {
-  pending: "Waiting for payment",
-  processing: "Processing",
-  completed: "Completed",
-  expired: "Expired",
-  failed: "Failed",
-  unknown: "In progress",
-};
-
 // Finished orders have nothing left to do — everything else can be reopened in
 // its flow screen to finish paying / funding.
 const TERMINAL_STATUSES = ["settled", "fulfilled", "refunded", "expired"];
 function isResumable(status: string): boolean {
   return !TERMINAL_STATUSES.includes(status.toLowerCase());
-}
-
-/** Local ChainRails orders — always tappable to reopen their status screen. */
-function RampSection({
-  orders,
-  onOpen,
-}: {
-  orders: RampOrderRecord[];
-  onOpen: (o: RampOrderRecord) => void;
-}) {
-  if (orders.length === 0) return null;
-  return (
-    <>
-      {orders.map((o) => {
-        const verb = o.direction === "offramp" ? "Sell" : "Buy";
-        const phase = classifyRampStatus(o.status);
-        return (
-          <Pressable
-            key={o.id}
-            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-            onPress={() => onOpen(o)}
-          >
-            <View style={styles.cardTop}>
-              <Text style={styles.cardTitle}>
-                {verb} · {o.cryptoLabel}
-              </Text>
-              <View style={styles.cardTopRight}>
-                <Text style={styles.status}>{RAMP_LABEL[phase] ?? phase}</Text>
-                <Feather
-                  name="chevron-right"
-                  size={16}
-                  color={theme.colors.faint}
-                />
-              </View>
-            </View>
-            <Text style={styles.muted}>
-              {[o.chainLabel, o.fiatLabel].filter(Boolean).join(" · ")}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </>
-  );
 }
 
 function OrderRow({
@@ -534,23 +432,6 @@ const styles = StyleSheet.create({
     ...theme.shadow,
   },
   cardPressed: { opacity: 0.7 },
-  signinCard: {
-    padding: theme.spacing(2.25),
-    borderRadius: theme.radius.card,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    alignItems: "center",
-    gap: theme.spacing(1.25),
-    marginTop: theme.spacing(1),
-    ...theme.shadow,
-  },
-  signinHeading: {
-    color: theme.colors.text,
-    fontFamily: theme.serif,
-    fontSize: 22,
-    textAlign: "center",
-  },
   cardTop: {
     flexDirection: "row",
     alignItems: "center",
